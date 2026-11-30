@@ -57,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     # Written only once the conversion succeeded: a failure leaves an existing file untouched
     markdown = markdown.strip() + "\n"
     if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(markdown, encoding="utf-8")
     else:
         sys.stdout.write(markdown)

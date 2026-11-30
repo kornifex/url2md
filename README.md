@@ -30,7 +30,7 @@ url2md [-h] [-o FILE] [-j] url [output]
 
 | Option | Effect |
 |---|---|
-| `output`, `-o FILE` | Write the Markdown to a file instead of stdout |
+| `output`, `-o FILE` | Write the Markdown to a file instead of stdout, creating its folder if needed |
 | `-j`, `--js` | Render the page in headless Chromium before converting it |
 
 Options can come before or after the URL, and `https://` is added when the URL has no scheme.

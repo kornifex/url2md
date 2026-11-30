@@ -30,6 +30,12 @@ def test_writes_output_file(server, tmp_path, flag):
     assert target.read_text(encoding="utf-8").startswith("# Title")
 
 
+def test_creates_missing_output_folder(server, tmp_path):
+    target = tmp_path / "a" / "b" / "page.md"
+    assert main([f"{server}/links/page.html", str(target)]) == 0
+    assert target.read_text(encoding="utf-8").startswith("# Title")
+
+
 def test_http_error_fails_and_leaves_existing_file_untouched(server, tmp_path, capsys):
     target = tmp_path / "page.md"
     target.write_text("precious", encoding="utf-8")
