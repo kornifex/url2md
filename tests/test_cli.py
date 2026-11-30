@@ -66,9 +66,33 @@ def test_empty_page_suggests_js(server, capsys):
     assert "try -j" in capsys.readouterr().err
 
 
-def test_output_argument_and_option_conflict(server):
+def test_selector_keeps_matching_elements_once_in_page_order(server, capsys):
+    assert main([f"{server}/layout.html", "-s", ".post"]) == 0
+    out = capsys.readouterr().out
+    assert "Menu" not in out
+    assert "Footer" not in out
+    assert out.count("Nested post") == 1
+    assert out.index("First") < out.index("Second post")
+    assert f"[post]({server}/first)" in out
+
+
+@pytest.mark.parametrize(
+    ("selector", "message"),
+    [("article", "no element matches 'article'"), ("div[", "invalid selector 'div['")],
+)
+def test_selector_failure_exits_1(server, capsys, selector, message):
+    assert main([f"{server}/layout.html", "-s", selector]) == 1
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["a.md", "-o", "b.md"], ["--wait", "main"]],
+    ids=["output-twice", "wait-without-js"],
+)
+def test_invalid_option_combinations(server, argv):
     with pytest.raises(SystemExit) as exit_info:
-        main([f"{server}/links/page.html", "a.md", "-o", "b.md"])
+        main([f"{server}/links/page.html", *argv])
     assert exit_info.value.code == 2
 
 
@@ -76,6 +100,21 @@ def test_output_argument_and_option_conflict(server):
 def test_js_flag_renders_javascript(server, capsys):
     assert main([f"{server}/js.html", "-j"]) == 0
     assert "# Rendered by JS" in capsys.readouterr().out
+
+
+@pytest.mark.browser
+def test_wait_gets_content_loaded_after_network_idle(server, capsys):
+    assert main(["-j", f"{server}/late.html"]) == 1
+    capsys.readouterr()
+    assert main(["-j", "--wait", "article", f"{server}/late.html"]) == 0
+    assert "# Late" in capsys.readouterr().out
+
+
+@pytest.mark.browser
+def test_wait_fails_when_element_never_appears(server, capsys, monkeypatch):
+    monkeypatch.setattr("url2md.core.TIMEOUT_S", 1)
+    assert main(["-j", "--wait", "article", f"{server}/links/page.html"]) == 1
+    assert "no element matches 'article' after 1 s" in capsys.readouterr().err
 
 
 @pytest.mark.browser

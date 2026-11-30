@@ -2,7 +2,15 @@ import argparse
 import sys
 from pathlib import Path
 
-from url2md.core import Url2mdError, absolutize_links, fetch, render, same_page, to_markdown
+from url2md.core import (
+    Url2mdError,
+    absolutize_links,
+    fetch,
+    render,
+    same_page,
+    select,
+    to_markdown,
+)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -26,9 +34,22 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="render the page in headless Chromium, for sites built with JavaScript",
     )
+    parser.add_argument(
+        "-s",
+        "--selector",
+        metavar="CSS",
+        help="convert only the elements matching this CSS selector (main, article…)",
+    )
+    parser.add_argument(
+        "--wait",
+        metavar="CSS",
+        help="with -j, wait for an element matching this CSS selector",
+    )
     args = parser.parse_args(argv)
     if args.output and args.output_option:
         parser.error("give a single output file: either output or -o")
+    if args.wait and not args.js:
+        parser.error("--wait needs -j: only a rendered page loads content late")
     args.output = args.output or args.output_option
     if "://" not in args.url:
         args.url = f"https://{args.url}"
@@ -38,8 +59,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
-        page = (render if args.js else fetch)(args.url)
-        markdown = to_markdown(absolutize_links(page))
+        page = absolutize_links(render(args.url, args.wait) if args.js else fetch(args.url))
+        if args.selector:
+            page = select(page, args.selector)
+        markdown = to_markdown(page)
     except Url2mdError as error:
         print(f"url2md: {error}", file=sys.stderr)
         return 1

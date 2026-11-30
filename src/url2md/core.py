@@ -10,6 +10,9 @@ import requests
 from bs4 import BeautifulSoup
 from markitdown import MarkItDown, StreamInfo
 
+# bs4's CSS engine, installed with it: bs4 lets its syntax errors through unwrapped
+from soupsieve import SelectorSyntaxError
+
 # Some sites turn away clients that don't look like a browser
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 TIMEOUT_S = 30
@@ -19,7 +22,7 @@ NETWORK_IDLE_TIMEOUT_MS = 5000
 
 
 class Url2mdError(Exception):
-    """A page could not be retrieved."""
+    """A page could not be retrieved, or the requested part of it was not found."""
 
 
 class Page(NamedTuple):
@@ -44,13 +47,17 @@ def fetch(url: str) -> Page:
     return Page(str(soup), response.url)
 
 
-def render(url: str) -> Page:
-    """Load a page in headless Chromium and return the DOM once its JavaScript has run."""
+def render(url: str, wait_for: str | None = None) -> Page:
+    """Load a page in headless Chromium and return the DOM once its JavaScript has run.
+
+    With wait_for, a CSS selector, wait until an element matches it instead of waiting
+    for the network to go idle.
+    """
     from playwright.sync_api import Error
 
     try:
         try:
-            return _render(url)
+            return _render(url, wait_for)
         except Error as error:
             if "Executable doesn't exist" not in str(error):
                 raise
@@ -62,12 +69,12 @@ def render(url: str) -> Page:
             check=True,
             stdout=sys.stderr,
         )
-        return _render(url)
+        return _render(url, wait_for)
     except Error as error:
         raise Url2mdError(str(error).splitlines()[0]) from error
 
 
-def _render(url: str) -> Page:
+def _render(url: str, wait_for: str | None) -> Page:
     from playwright.sync_api import TimeoutError, sync_playwright
 
     with sync_playwright() as playwright:
@@ -77,8 +84,16 @@ def _render(url: str) -> Page:
             response = page.goto(url, timeout=TIMEOUT_S * 1000)
             if response is not None and not response.ok:
                 raise Url2mdError(f"{response.status} {response.status_text} for url: {url}")
-            with contextlib.suppress(TimeoutError):
-                page.wait_for_load_state("networkidle", timeout=NETWORK_IDLE_TIMEOUT_MS)
+            if wait_for:
+                # The user asked for this element: its absence is a failure, not a fallback
+                try:
+                    page.wait_for_selector(wait_for, state="attached", timeout=TIMEOUT_S * 1000)
+                except TimeoutError as error:
+                    message = f"no element matches {wait_for!r} after {TIMEOUT_S} s"
+                    raise Url2mdError(message) from error
+            else:
+                with contextlib.suppress(TimeoutError):
+                    page.wait_for_load_state("networkidle", timeout=NETWORK_IDLE_TIMEOUT_MS)
             return Page(page.content(), page.url)
         finally:
             browser.close()
@@ -104,6 +119,25 @@ def absolutize_links(page: Page) -> Page:
         for element in soup.find_all(attrs={attribute: True}):
             element[attribute] = urljoin(base, element[attribute])
     return page._replace(html=str(soup))
+
+
+def select(page: Page, selector: str) -> Page:
+    """Keep only the elements matching a CSS selector, in page order.
+
+    Runs after absolutize_links, which needs the <base> tag from the <head>.
+    """
+    soup = BeautifulSoup(page.html, "html.parser")
+    try:
+        matches = soup.select(selector)
+    except SelectorSyntaxError as error:
+        raise Url2mdError(f"invalid selector {selector!r}: {error}") from error
+    if not matches:
+        raise Url2mdError(f"no element matches {selector!r}")
+    # A match nested in another one (`div` on nested divs) would come out twice
+    ids = {id(match) for match in matches}
+    outermost = [m for m in matches if not any(id(parent) in ids for parent in m.parents)]
+    body = "".join(str(match) for match in outermost)
+    return page._replace(html=f"<html><body>{body}</body></html>")
 
 
 def to_markdown(page: Page) -> str:

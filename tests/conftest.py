@@ -42,6 +42,25 @@ ROUTES: dict[str, tuple[int, str, bytes, dict[str, str]]] = {
         b"</script></body></html>",
         {},
     ),
+    "/layout.html": (
+        200,
+        HTML,
+        b"<html><body><nav>Menu</nav>"
+        b'<div class="post"><p>First <a href="first">post</a></p>'
+        b'<div class="post"><p>Nested post</p></div></div>'
+        b'<div class="post"><p>Second post</p></div>'
+        b"<footer>Footer</footer></body></html>",
+        {},
+    ),
+    # Content arrives after the network has gone idle (500 ms without requests)
+    "/late.html": (
+        200,
+        HTML,
+        b"<html><body><div id=app></div><script>setTimeout(() => {"
+        b"document.getElementById('app').innerHTML = '<article><h1>Late</h1></article>'}, 1500)"
+        b"</script></body></html>",
+        {},
+    ),
     "/to-login": (302, HTML, b"", {"Location": "/login"}),
     "/login": (200, HTML, b"<html><body><h1>Log in</h1></body></html>", {}),
     "/trailing": (301, HTML, b"", {"Location": "/trailing/"}),

@@ -6,6 +6,7 @@ Convert a web page to Markdown from the command line.
 url2md https://example.com/article            # print Markdown to stdout
 url2md https://example.com/article page.md    # write it to page.md
 url2md -j https://app.example.com/dashboard   # render JavaScript first
+url2md -s article https://example.com/article # leave out the menu and the footer
 ```
 
 url2md downloads the page and converts it with [markitdown](https://github.com/microsoft/markitdown). With `-j`, it loads the page in headless Chromium ([Playwright](https://playwright.dev/python/)) and converts the DOM once the JavaScript has run, for sites that build their content client-side.
@@ -25,13 +26,15 @@ The first `-j` run downloads Playwright's Chromium (about 150 MB) into Playwrigh
 ## Usage
 
 ```
-url2md [-h] [-o FILE] [-j] url [output]
+url2md [-h] [-o FILE] [-j] [-s CSS] [--wait CSS] url [output]
 ```
 
 | Option | Effect |
 |---|---|
 | `output`, `-o FILE` | Write the Markdown to a file instead of stdout, creating its folder if needed |
 | `-j`, `--js` | Render the page in headless Chromium before converting it |
+| `-s`, `--selector CSS` | Convert only the elements matching a CSS selector (`main`, `article`), in page order; exits with status 1 when none matches |
+| `--wait CSS` | With `-j`, wait up to 30 s for an element matching a CSS selector, instead of waiting for the network to go idle; for pages that load their content late |
 
 Options can come before or after the URL, and `https://` is added when the URL has no scheme.
 
@@ -45,10 +48,11 @@ Options can come before or after the URL, and `https://` is added when the URL h
 
 ### Limits
 
-url2md doesn't log in: pages behind a login wall give the Markdown of the login page, with a redirect warning. For finer control (a CSS selector, a longer wait, an authenticated session), render the page with [shot-scraper](https://shot-scraper.datasette.io/) and pipe it to markitdown:
+url2md doesn't log in: pages behind a login wall give the Markdown of the login page, with a redirect warning. For an authenticated session, render the page with [shot-scraper](https://shot-scraper.datasette.io/), which can reuse a browser login, and pipe it to markitdown:
 
 ```sh
-uvx shot-scraper html https://example.com -s main --wait 2000 | uvx markitdown -x html
+uvx shot-scraper auth https://example.com auth.json
+uvx shot-scraper html https://example.com/private -a auth.json | uvx markitdown -x html
 ```
 
 ## Development
